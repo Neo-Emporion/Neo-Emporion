@@ -15,8 +15,11 @@ from app.domain.exceptions.base import ErrorDominio
 from app.domain.exceptions.ubicacion import (
     DesactivacionNoPermitida,
     ErrorAccesoDatos,
+    ErrorPublicacionUbicacion,
     JerarquiaInvalida,
+    PadreNoPublicado,
     UbicacionDuplicada,
+    UbicacionInactiva,
     UbicacionNoEncontrada,
 )
 from app.domain.models.dato_geografico import (
@@ -53,6 +56,9 @@ CODIGOS_HTTP: dict[type[ErrorDominio], int] = {
     UbicacionDuplicada: status.HTTP_409_CONFLICT,
     DesactivacionNoPermitida: status.HTTP_409_CONFLICT,
     ErrorAccesoDatos: status.HTTP_503_SERVICE_UNAVAILABLE,
+    PadreNoPublicado: status.HTTP_409_CONFLICT,
+    UbicacionInactiva: status.HTTP_409_CONFLICT,
+    ErrorPublicacionUbicacion: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 
@@ -197,5 +203,36 @@ def desactivar_ubicacion(id: int = Path(..., description="Identificador de la ub
                          _rol: str = Depends(requiere_administrador)):
     try:
         return exito("Ubicación desactivada exitosamente", service.desactivar(id))
+    except ErrorDominio as e:
+        raise _a_http(e) from e
+
+
+# ── PATCH /api/v1/parametrizacion/ubicaciones/{id}/publicar (API-G04) ──
+@router.patch(
+    "/{id}/publicar",
+    response_model=Respuesta[UbicacionResponse],
+    summary="API-G04 · Publicar ubicación",
+    description=(
+        "FUN-10. Publica una ubicación activa para que pueda ser consumida por otros "
+        "módulos. El padre debe estar publicado. Solo Administrador."
+    ),
+    responses={
+        200: {"content": {"application/json": {"example": exito(
+            "Ubicación publicada exitosamente",
+            {"id": 1203, "tipo": "CIUDAD", "nombre": "Bucaramanga", "codigo": "68001",
+             "padre_id": 68, "estado": "ACTIVO", "publicada": True})}}},
+        401: E401,
+        403: E403,
+        404: E404,
+        409: ejemplo_error("No se puede publicar", "No es posible publicar una ubicación inactiva"),
+        503: ejemplo_error("Falla al publicar", "No fue posible publicar la ubicación"),
+    },
+)
+def publicar_ubicacion(id: int = Path(..., description="Identificador de la ubicación"),
+                       _rol: str = Depends(requiere_administrador)):
+    try:
+        return exito("Ubicación publicada exitosamente", service.publicar(id))
+    except ErrorAccesoDatos as e:
+        raise HTTPException(status_code=503, detail="No fue posible publicar la ubicación") from e
     except ErrorDominio as e:
         raise _a_http(e) from e

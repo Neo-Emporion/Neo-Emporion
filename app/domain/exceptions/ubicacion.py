@@ -46,26 +46,3 @@ class ErrorAccesoDatos(ErrorDominio):
 
     def __init__(self):
         super().__init__("No fue posible procesar la solicitud de ubicaciones")
-
-
-class PadreNoPublicado(ErrorDominio):
-    """RN-47 de publicación: el padre de la ubicación no está publicado (HTTP 409)."""
-
-    def __init__(self):
-        super().__init__(
-            "No es posible publicar la ubicación porque su ubicación padre no está publicada"
-        )
-
-
-class UbicacionInactiva(ErrorDominio):
-    """Una ubicación INACTIVO no puede publicarse (HTTP 409)."""
-
-    def __init__(self):
-        super().__init__("No es posible publicar una ubicación inactiva")
-
-
-class ErrorPublicacionUbicacion(ErrorDominio):
-    """Falla al guardar la publicación de una ubicación (HTTP 503)."""
-
-    def __init__(self):
-        super().__init__("No fue posible publicar la ubicación")

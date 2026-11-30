@@ -10,12 +10,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.exceptions.ubicacion import (
-    DesactivacionNoPermitida,
-    JerarquiaInvalida,
-    PadreNoPublicado,
-    UbicacionInactiva,
-)
+from app.domain.exceptions.ubicacion import DesactivacionNoPermitida, JerarquiaInvalida
 
 
 # ── Valores permitidos ────────────────────────────────────────
@@ -170,22 +165,6 @@ class DatoGeografico:
         self.nombre = nombre
         self.codigo = codigo
         self.padre_id = padre_id
-
-    # FUN-10 · Publicación para consumo (HU-04)
-    def publicar(self, padre: Optional["DatoGeografico"] = None) -> None:
-        if self.estado != EstadoUbicacion.ACTIVO:
-            raise UbicacionInactiva()
-
-        # Publicar una ubicación ya publicada es idempotente.
-        if self.publicada:
-            return
-
-        # PAIS no tiene padre. DEPARTAMENTO y CIUDAD requieren padre publicado.
-        if self.tipo != TipoUbicacion.PAIS:
-            if padre is None or padre.publicada is not True:
-                raise PadreNoPublicado()
-
-        self.publicada = True
 
     # REGLA DE NEGOCIO RN-47: no desactivar con direcciones activas
     # (ni con ubicaciones hijas activas, según el flujo de la HU-01).

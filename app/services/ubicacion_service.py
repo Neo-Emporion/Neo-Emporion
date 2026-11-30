@@ -6,12 +6,7 @@
 
 from typing import Optional
 
-from app.domain.exceptions.ubicacion import (
-    ErrorAccesoDatos,
-    ErrorPublicacionUbicacion,
-    UbicacionDuplicada,
-    UbicacionNoEncontrada,
-)
+from app.domain.exceptions.ubicacion import UbicacionDuplicada, UbicacionNoEncontrada
 from app.domain.interfaces.consulta_direcciones import IConsultaDirecciones
 from app.domain.models.dato_geografico import (
     DatoGeografico,
@@ -57,14 +52,12 @@ class UbicacionService:
         u = self.repo.guardar(u)
         return UbicacionResponse(**u.to_response())
 
-    # ── FUN-08 / API-I09 Consultar catálogo para otros módulos ─────
+    # ── FUN-08 Consultar / listar catálogo (API-I09) ──────────
     def listar(self, tipo: Optional[TipoUbicacion], padre_id: Optional[int],
                estado: FiltroEstado, pagina: int, tamano: int) -> UbicacionListado:
-        # El consumo externo solo incluye ubicaciones activas y publicadas.
-        elementos, total = self.repo.listar(
-            tipo, padre_id, EstadoUbicacion.ACTIVO, pagina, tamano,
-            solo_publicadas=True,
-        )
+        # TODOS = sin filtro de estado
+        filtro = None if estado == FiltroEstado.TODOS else EstadoUbicacion(estado.value)
+        elementos, total = self.repo.listar(tipo, padre_id, filtro, pagina, tamano)
         return UbicacionListado(
             pagina=pagina,
             tamano=tamano,
@@ -82,14 +75,6 @@ class UbicacionService:
         )
         u = self.repo.guardar(u)
         return UbicacionDesactivada(id=u.id, estado=u.estado)
-
-    # ── FUN-10 Publicar dato geográfico (API-G04) ─────────────────
-    def publicar(self, id: int) -> UbicacionResponse:
-        u = self._obtener(id)
-        padre = self._buscar_padre(u.padre_id) if u.padre_id is not None else None
-        u.publicar(padre)
-        u = self.repo.guardar(u)
-        return UbicacionResponse(**u.to_response())
 
     # ── Apoyo interno ─────────────────────────────────────────
     def _obtener(self, id: int) -> DatoGeografico:

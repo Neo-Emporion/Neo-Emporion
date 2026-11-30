@@ -65,11 +65,9 @@ def test_caso2_editar_nombre(client, colombia_santander):
 
 # ✅ Caso 3: Listar departamentos activos de un país
 def test_caso3_listar_departamentos_activos(client, colombia_santander):
-    colombia, santander = colombia_santander
+    colombia, _ = colombia_santander
     boyaca = crear(client, "DEPARTAMENTO", "Boyacá", "15", colombia).json()["data"]["id"]
     client.patch(f"{URL}/{boyaca}/desactivar", headers=ADMIN)
-    client.patch(f"{URL}/{colombia}/publicar", headers=ADMIN)
-    client.patch(f"{URL}/{santander}/publicar", headers=ADMIN)
 
     r = client.get(URL, params={"tipo": "DEPARTAMENTO", "padre_id": colombia})
     assert r.status_code == 200
@@ -100,7 +98,7 @@ def test_caso4_desactivar_sin_uso(client, repo, colombia_santander):
     # ...pero sí con estado=INACTIVO
     ids_inactivos = [u["id"] for u in
                      client.get(URL, params={"estado": "INACTIVO"}).json()["data"]["ubicaciones"]]
-    assert ciudad not in ids_inactivos
+    assert ciudad in ids_inactivos
 
 
 # ❌ Caso 5: Registrar una ubicación duplicada (mismo nombre y padre)
@@ -196,9 +194,7 @@ def test_listado_sin_resultados(client):
 
 def test_listado_paginado(client):
     for i in range(3):
-        pais = crear(client, "PAIS", f"Pais {i}", f"P{i}").json()["data"]
-        client.patch(f"{URL}/{pais['id']}/publicar", headers=ADMIN)
-
+        crear(client, "PAIS", f"Pais {i}", f"P{i}")
     data = client.get(URL, params={"pagina": 2, "tamano": 2}).json()["data"]
     assert data["total"] == 3
     assert [u["nombre"] for u in data["ubicaciones"]] == ["Pais 2"]
@@ -209,19 +205,15 @@ def test_listado_estado_todos(client, colombia_santander):
     colombia, santander = colombia_santander
     boyaca = crear(client, "DEPARTAMENTO", "Boyacá", "15", colombia).json()["data"]["id"]
     client.patch(f"{URL}/{boyaca}/desactivar", headers=ADMIN)
-    client.patch(f"{URL}/{colombia}/publicar", headers=ADMIN)
-    client.patch(f"{URL}/{santander}/publicar", headers=ADMIN)
 
     data = client.get(URL, params={"tipo": "DEPARTAMENTO", "estado": "TODOS"}).json()["data"]
-    assert data["total"] == 1
-    assert data["ubicaciones"][0]["id"] == santander
-    assert data["ubicaciones"][0]["estado"] == "ACTIVO"
+    assert data["total"] == 2
+    estados = {u["id"]: u["estado"] for u in data["ubicaciones"]}
+    assert estados == {santander: "ACTIVO", boyaca: "INACTIVO"}
 
 
 def test_listado_no_incluye_publicada(client, colombia_santander):
     # La estructura del listado en la HU no trae `publicada`
-    colombia, _ = colombia_santander
-    client.patch(f"{URL}/{colombia}/publicar", headers=ADMIN)
     item = client.get(URL).json()["data"]["ubicaciones"][0]
     assert set(item) == {"id", "tipo", "nombre", "codigo", "padre_id", "estado"}
 

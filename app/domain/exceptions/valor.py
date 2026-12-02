@@ -43,3 +43,17 @@ class ErrorAccesoDatos(ErrorDominio):
 
     def __init__(self):
         super().__init__("No fue posible procesar la solicitud de valores paramétricos")
+
+
+class ValorInactivo(ErrorDominio):
+    """RN-49: no se puede publicar un valor que está inactivo (HTTP 409)."""
+
+    def __init__(self):
+        super().__init__("No es posible publicar un valor paramétrico inactivo")
+
+
+class ErrorPublicacionValor(ErrorDominio):
+    """Falla al publicar un valor paramétrico (HTTP 503)."""
+
+    def __init__(self):
+        super().__init__("No fue posible publicar el valor paramétrico")

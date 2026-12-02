@@ -13,12 +13,17 @@ import logging
 from functools import wraps
 from typing import Optional
 
-from sqlalchemy import Enum, Integer, String, UniqueConstraint, select
+from sqlalchemy import Boolean, Enum, Integer, String, UniqueConstraint, and_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
 from app.core.database import Base, SessionLocal
-from app.domain.exceptions.valor import ErrorAccesoDatos, ValorDuplicado, ValorNoEncontrado
+from app.domain.exceptions.valor import (
+    ErrorAccesoDatos,
+    ErrorPublicacionValor,
+    ValorDuplicado,
+    ValorNoEncontrado,
+)
 from app.domain.models.valor_parametrico import (
     LARGO_MAXIMO_CODIGO,
     LARGO_MAXIMO_DESCRIPCION,
@@ -49,6 +54,7 @@ class ValorTabla(Base):
     estado: Mapped[EstadoValor] = mapped_column(
         Enum(EstadoValor, native_enum=False, length=10, create_constraint=True),
         nullable=False)
+    publicado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 def _a_entidad(fila: ValorTabla) -> ValorParametrico:
@@ -60,6 +66,7 @@ def _a_entidad(fila: ValorTabla) -> ValorParametrico:
         nombre=fila.nombre,
         descripcion=fila.descripcion,
         estado=fila.estado,
+        publicado=fila.publicado,
     )
 
 
@@ -124,6 +131,17 @@ class ValorRepository:
             filas = s.scalars(select(ValorTabla).where(*filtros).order_by(ValorTabla.id)).all()
             return [_a_entidad(f) for f in filas]
 
+    @_manejar_errores_bd
+    def listar_publicados(self, categoria: CategoriaValor) -> list[ValorParametrico]:
+        """API de consumo: únicamente valores activos y publicados."""
+        with self._sesiones() as s:
+            filas = s.scalars(select(ValorTabla).where(and_(
+                ValorTabla.categoria == categoria,
+                ValorTabla.estado == EstadoValor.ACTIVO,
+                ValorTabla.publicado.is_(True),
+            )).order_by(ValorTabla.id)).all()
+            return [_a_entidad(f) for f in filas]
+
     # ── Escritura ─────────────────────────────────────────────
 
     @_manejar_errores_bd
@@ -135,6 +153,7 @@ class ValorRepository:
                 nombre=nombre,
                 descripcion=None,
                 estado=EstadoValor.ACTIVO,
+                publicado=False,
             )
             s.add(fila)
             s.commit()
@@ -150,8 +169,25 @@ class ValorRepository:
             fila.nombre = valor.nombre
             fila.descripcion = valor.descripcion
             fila.estado = valor.estado
+            fila.publicado = valor.publicado
             s.commit()
             return _a_entidad(fila)
+
+    def publicar(self, valor: ValorParametrico) -> ValorParametrico:
+        """Persiste la publicación con el mensaje específico de HU-06 ante fallas."""
+        try:
+            with self._sesiones() as s:
+                fila = s.get(ValorTabla, valor.id)
+                if fila is None:
+                    raise ValorNoEncontrado()
+                fila.publicado = valor.publicado
+                s.commit()
+                return _a_entidad(fila)
+        except ValorNoEncontrado:
+            raise
+        except (SQLAlchemyError, LookupError, ValueError) as e:
+            logger.exception("Error de base de datos al publicar valor %s", valor.id)
+            raise ErrorPublicacionValor() from e
 
 
 # Instancia única compartida (Singleton simple)

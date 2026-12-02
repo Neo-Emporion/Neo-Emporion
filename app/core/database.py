@@ -45,4 +45,5 @@ def crear_tablas(motor: Engine = engine) -> None:
     import app.repositories.comprador_repository  # noqa: F401
     import app.repositories.vendedor_repository  # noqa: F401
     import app.repositories.documento_repository  # noqa: F401
+    import app.repositories.categoria_repository  # noqa: F401
     Base.metadata.create_all(bind=motor)

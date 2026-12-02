@@ -48,7 +48,16 @@ class ValorService:
         return ValorResponse(**v.to_response())
 
     # ── FUN-13 Consultar / listar catálogos (API-G11) ─────────
-    def listar(self, categoria: str, estado: FiltroEstadoValor) -> list[ValorResponse]:
+    def listar(
+        self,
+        categoria: str,
+        estado: FiltroEstadoValor,
+        solo_publicados: bool = False,
+    ) -> list[ValorResponse]:
+        # TODO(pendiente): la HU-06 no define la ruta de consumo; se agrega a
+        # API-G11 como en HU-04 (solo_publicadas).
+        if solo_publicados:
+            return self.listar_publicados(categoria)
         cat = ValorParametrico.validar_categoria(categoria)
         # TODOS = sin filtro de estado; ACTIVO/INACTIVO se pasan tal cual
         # (el valor por defecto ACTIVO, RN-49, lo fija el router)

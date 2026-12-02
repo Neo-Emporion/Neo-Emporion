@@ -147,7 +147,10 @@ def editar_valor(datos: ValorUpdate,
     description=(
         "FUN-13. Lista los valores de una categoría (arreglo, sin paginación).\n\n"
         "`categoria` es obligatoria. Por defecto solo se retornan los `ACTIVO` (RN-49); "
-        "los desactivados aparecen con `estado=INACTIVO` o `estado=TODOS`."
+        "los desactivados aparecen con `estado=INACTIVO` o `estado=TODOS`.\n\n"
+        "Vista de consumo (HU-06): con solo_publicados=true devuelve únicamente los "
+        "valores ACTIVO y publicado = true, que son los que consumen los demás módulos "
+        "(RN-49). En ese caso se ignora estado."
     ),
     responses={
         200: {"content": {"application/json": {"example": exito(
@@ -162,12 +165,19 @@ def listar_valores(
                            json_schema_extra={"enum": CATEGORIAS}),
     estado: FiltroEstadoValor = Query(FiltroEstadoValor.ACTIVO,
                                  description="ACTIVO (por defecto), INACTIVO o TODOS"),
+    solo_publicados: bool = Query(
+        False,
+        description=(
+            "Vista de consumo (HU-06): si es true, solo devuelve valores ACTIVO "
+            "y publicados"
+        ),
+    ),
 ):
     # TODO(pendiente): la HU-03 no indica qué roles pueden consultar
     # ("el usuario o módulo"). Por ahora no exige autenticación, igual que HU-01.
     try:
         return exito("Consulta de valores paramétricos exitosa",
-                     service.listar(categoria, estado))
+                     service.listar(categoria, estado, solo_publicados))
     except ErrorDominio as e:
         raise _a_http(e) from e
 

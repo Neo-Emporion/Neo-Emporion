@@ -43,12 +43,12 @@ def test_caso1_publicar_valor_activo(client_valores):
 def test_caso2_publicacion_idempotente(client_valores):
     valor = crear_valor(client_valores, "METODO_PAGO", "PSE", "Pago por PSE").json()["data"]
     ruta = f"{URL}/{valor['id']}/publicar"
-    client_valores.patch(ruta, headers=ADMIN)
+    primera = client_valores.patch(ruta, headers=ADMIN)
 
     r = client_valores.patch(ruta, headers=ADMIN)
 
     assert r.status_code == 200
-    assert r.json()["data"]["publicado"] is True
+    assert r.json()["data"] == primera.json()["data"]
 
 
 def test_caso3_consumo_solo_valores_activos_publicados(
@@ -65,6 +65,84 @@ def test_caso3_consumo_solo_valores_activos_publicados(
 
     # TC está activo pero no publicado; NEQUI está inactivo. Ninguno debe exponerse.
     assert [valor.codigo for valor in publicados] == ["PSE"]
+
+
+def test_caso3_consumo_por_api_solo_activos_publicados(client_valores):
+    pse = crear_valor(
+        client_valores, "METODO_PAGO", "PSE", "Pago por PSE"
+    ).json()["data"]
+    crear_valor(client_valores, "METODO_PAGO", "TC", "Tarjeta")
+    nequi = crear_valor(
+        client_valores, "METODO_PAGO", "NEQUI", "Nequi"
+    ).json()["data"]
+    client_valores.patch(f"{URL}/{pse['id']}/publicar", headers=ADMIN)
+    client_valores.patch(f"{URL}/{nequi['id']}/publicar", headers=ADMIN)
+    client_valores.patch(f"{URL}/{nequi['id']}/desactivar", headers=ADMIN)
+
+    r = client_valores.get(
+        URL,
+        params={"categoria": "METODO_PAGO", "solo_publicados": "true"},
+    )
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "mensaje": "Consulta de valores paramétricos exitosa",
+        "data": [
+            {
+                "id": pse["id"],
+                "categoria": "METODO_PAGO",
+                "codigo": "PSE",
+                "nombre": "Pago por PSE",
+                "estado": "ACTIVO",
+            }
+        ],
+        "success": True,
+    }
+
+
+def test_consumo_ignora_el_filtro_de_estado(client_valores):
+    pse = crear_valor(
+        client_valores, "METODO_PAGO", "PSE", "Pago por PSE"
+    ).json()["data"]
+    client_valores.patch(f"{URL}/{pse['id']}/publicar", headers=ADMIN)
+
+    r = client_valores.get(
+        URL,
+        params={
+            "categoria": "METODO_PAGO",
+            "estado": "INACTIVO",
+            "solo_publicados": "true",
+        },
+    )
+
+    assert r.status_code == 200
+    assert [valor["codigo"] for valor in r.json()["data"]] == ["PSE"]
+
+
+def test_listado_sin_parametro_sigue_mostrando_todos_los_activos(client_valores):
+    pse = crear_valor(
+        client_valores, "METODO_PAGO", "PSE", "Pago por PSE"
+    ).json()["data"]
+    tc = crear_valor(
+        client_valores, "METODO_PAGO", "TC", "Tarjeta"
+    ).json()["data"]
+    client_valores.patch(f"{URL}/{pse['id']}/publicar", headers=ADMIN)
+
+    r = client_valores.get(URL, params={"categoria": "METODO_PAGO"})
+
+    assert r.status_code == 200
+    assert [
+        (valor["codigo"], valor["estado"]) for valor in r.json()["data"]
+    ] == [("PSE", "ACTIVO"), ("TC", "ACTIVO")]
+
+
+def test_consumo_con_categoria_invalida(client_valores):
+    r = client_valores.get(
+        URL,
+        params={"categoria": "OTRA", "solo_publicados": "true"},
+    )
+
+    assert_error(r, 400, "La categoría indicada no es válida")
 
 
 def test_caso4_valor_inactivo(client_valores):

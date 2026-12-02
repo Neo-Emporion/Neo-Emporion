@@ -3,10 +3,21 @@
 # ─────────────────────────────────────────────────────────────
 
 import logging
+from datetime import datetime
 from functools import wraps
 from typing import Optional
 
-from sqlalchemy import Boolean, Enum, Index, Integer, String, Text, select, text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Index,
+    Integer,
+    String,
+    Text,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
@@ -14,6 +25,8 @@ from app.core.database import Base, SessionLocal
 from app.domain.exceptions.vendedor import (
     ErrorAccesoDatosVendedor,
     NitActivoDuplicado,
+    SolicitudVendedorNoEnVerificacion,
+    VendedorNoExiste,
     VendedorNoEncontrado,
 )
 from app.domain.models.vendedor import EstadoOnboarding, Vendedor
@@ -42,6 +55,11 @@ class VendedorTabla(Base):
     telefono: Mapped[str] = mapped_column(String(50), nullable=False)
     ciudad_id: Mapped[int] = mapped_column(Integer, nullable=False)
     direccion: Mapped[str] = mapped_column(Text, nullable=False)
+    decidido_por: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    fecha_decision: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    motivo_decision: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     estado_onboarding: Mapped[EstadoOnboarding] = mapped_column(
         Enum(EstadoOnboarding, native_enum=False, length=30, create_constraint=True),
         nullable=False,
@@ -62,6 +80,9 @@ def _a_entidad(fila: VendedorTabla) -> Vendedor:
         direccion=fila.direccion,
         estado_onboarding=fila.estado_onboarding,
         activo=fila.activo,
+        decidido_por=fila.decidido_por,
+        fecha_decision=fila.fecha_decision,
+        motivo_decision=fila.motivo_decision,
     )
 
 
@@ -159,6 +180,26 @@ class VendedorRepository:
             fila.direccion = vendedor.direccion
             fila.estado_onboarding = vendedor.estado_onboarding
             fila.activo = vendedor.activo
+            fila.decidido_por = vendedor.decidido_por
+            fila.fecha_decision = vendedor.fecha_decision
+            fila.motivo_decision = vendedor.motivo_decision
+            session.commit()
+            session.refresh(fila)
+            return _a_entidad(fila)
+
+    @_manejar_errores_bd
+    def guardar_decision(self, vendedor: Vendedor) -> Vendedor:
+        with self._sesiones() as session:
+            fila = session.get(VendedorTabla, vendedor.id)
+            if fila is None:
+                raise VendedorNoExiste()
+            if fila.estado_onboarding != EstadoOnboarding.EN_VERIFICACION:
+                raise SolicitudVendedorNoEnVerificacion()
+            fila.estado_onboarding = vendedor.estado_onboarding
+            fila.activo = vendedor.activo
+            fila.decidido_por = vendedor.decidido_por
+            fila.fecha_decision = vendedor.fecha_decision
+            fila.motivo_decision = vendedor.motivo_decision
             session.commit()
             session.refresh(fila)
             return _a_entidad(fila)

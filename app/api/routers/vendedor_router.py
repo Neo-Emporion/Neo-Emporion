@@ -2,13 +2,19 @@
 # CAPA API — HU-08 Registrar y gestionar onboarding del vendedor
 # ─────────────────────────────────────────────────────────────
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.dependencies.seguridad import (
     MENSAJE_401,
     MENSAJE_403,
+    TOKENS_SIMULADOS,
     IdentidadAutenticada,
+    esquema_bearer,
     obtener_identidad_usuario,
+    requiere_administrador,
 )
 from app.api.schemas.respuesta import Respuesta, ejemplo_error, exito
 from app.domain.exceptions.base import ErrorDominio
@@ -18,26 +24,41 @@ from app.domain.exceptions.ubicacion import ErrorAccesoDatos
 from app.domain.exceptions.vendedor import (
     CancelacionVendedorAprobado,
     CiudadVendedorNoValida,
+    DocumentacionVendedorNoValidada,
     DocumentoVendedorNoCumpleFormato,
     EdicionVendedorNoPermitida,
     ErrorAccesoDatosVendedor,
+    ErrorAccesoDatosVerificacion,
+    ErrorConsultaEstadoVendedor,
+    MotivoRechazoObligatorio,
     NitActivoDuplicado,
+    RegistroMercantilNoVigente,
+    SolicitudVendedorNoEnVerificacion,
     TipoDocumentoVendedorNoValido,
+    VendedorNoExiste,
     VendedorNoEncontrado,
     VendedorNoPropietario,
 )
 from app.domain.models.vendedor import (
+    DecisionVerificacion,
+    DecisionVerificacionCreate,
     EstadoVendedorResponse,
+    EstadoVendedorI07,
     VendedorActualizado,
+    VendedorAprobadoResponse,
     VendedorCancelado,
     VendedorCreate,
+    VendedorRechazadoResponse,
     VendedorRegistrado,
     VendedorUpdate,
 )
+from app.core.autenticacion import decodificar_token
 from app.repositories.vendedor_repository import vendedor_repository
 from app.services.consulta_tipos_documento import consulta_tipos_documento
 from app.services.consulta_ubicaciones import consulta_ubicaciones
 from app.services.vendedor_service import VendedorService
+from app.repositories.documento_repository import documento_repository
+from app.services.verificacion_service import VerificacionService
 
 router = APIRouter(
     prefix="/vendedores",
@@ -48,6 +69,10 @@ service = VendedorService(
     repo=vendedor_repository,
     tipos=consulta_tipos_documento,
     ubicaciones=consulta_ubicaciones,
+)
+verificacion_service = VerificacionService(
+    repo=vendedor_repository,
+    documentos=documento_repository,
 )
 
 ID_MAXIMO = 2**63 - 1
@@ -64,6 +89,13 @@ CODIGOS_HTTP: dict[type[ErrorDominio], int] = {
     ErrorAccesoDatosFormato: status.HTTP_503_SERVICE_UNAVAILABLE,
     ErrorAccesoDatos: status.HTTP_503_SERVICE_UNAVAILABLE,
     ErrorAccesoDatosVendedor: status.HTTP_503_SERVICE_UNAVAILABLE,
+    ErrorAccesoDatosVerificacion: status.HTTP_503_SERVICE_UNAVAILABLE,
+    ErrorConsultaEstadoVendedor: status.HTTP_503_SERVICE_UNAVAILABLE,
+    VendedorNoExiste: status.HTTP_404_NOT_FOUND,
+    SolicitudVendedorNoEnVerificacion: status.HTTP_409_CONFLICT,
+    DocumentacionVendedorNoValidada: status.HTTP_409_CONFLICT,
+    RegistroMercantilNoVigente: status.HTTP_409_CONFLICT,
+    MotivoRechazoObligatorio: status.HTTP_400_BAD_REQUEST,
 }
 
 
@@ -228,5 +260,137 @@ def cancelar_registro(
             "Registro cancelado exitosamente",
             service.cancelar(id, identidad.sujeto),
         )
+    except ErrorDominio as error:
+        raise _a_http(error) from error
+
+
+def _identificar_administrador(
+    credenciales: Optional[HTTPAuthorizationCredentials] = Depends(esquema_bearer),
+    rol: str = Depends(requiere_administrador),
+) -> str:
+    if credenciales is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=MENSAJE_401)
+    token = credenciales.credentials
+    if token in TOKENS_SIMULADOS:
+        # TODO(pendiente): el token de prueba es compartido y no identifica a una
+        # persona; usar el identificador de la cuenta cuando se definan admins reales.
+        return token
+    datos = decodificar_token(token)
+    if datos is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=MENSAJE_401)
+    return str(datos["sub"])
+
+
+@router.patch(
+    "/{id}/verificacion",
+    response_model=Respuesta[VendedorAprobadoResponse | VendedorRechazadoResponse],
+    summary="API-G39 · Aprobar o rechazar la verificación del vendedor",
+    description=(
+        "FUN-53. Solo el administrador puede decidir sobre una solicitud "
+        "`EN_VERIFICACION`. Para aprobar, la última validación RUES debe estar "
+        "`VIGENTE` y el certificado no vencido (RN-07); tampoco puede haber otro "
+        "vendedor activo con el mismo NIT (RN-08). El motivo es obligatorio al "
+        "rechazar y admite hasta 300 caracteres. Se registra la decisión y queda "
+        "disponible mediante API-I07."
+    ),
+    responses={
+        200: {
+            "description": "Decisión registrada",
+            "content": {
+                "application/json": {
+                    "examples": {
+                        "aprobado": {
+                            "summary": "Vendedor aprobado",
+                            "value": exito(
+                                "Vendedor aprobado exitosamente",
+                                {
+                                    "id": 310,
+                                    "estado_vendedor": "ACTIVO",
+                                    "decidido_por": "admin@plataforma.com",
+                                    "fecha_decision": "2026-10-25T15:10:00Z",
+                                },
+                            ),
+                        },
+                        "rechazado": {
+                            "summary": "Vendedor rechazado",
+                            "value": exito(
+                                "Vendedor rechazado",
+                                {
+                                    "id": 310,
+                                    "estado_vendedor": "RECHAZADO",
+                                    "motivo": "Registro mercantil no vigente",
+                                },
+                            ),
+                        },
+                    }
+                }
+            },
+        },
+        400: ejemplo_error(
+            "Falta el motivo para rechazar", "El motivo es obligatorio al rechazar"
+        ),
+        401: E401,
+        403: ejemplo_error("Rol no autorizado", MENSAJE_403),
+        404: ejemplo_error("Vendedor inexistente", "El vendedor no existe"),
+        409: ejemplo_error(
+            "La solicitud no puede aprobarse o rechazarse",
+            "La solicitud no se encuentra en verificación",
+        ),
+        503: ejemplo_error(
+            "Falla al registrar la decisión",
+            "No fue posible registrar la decisión de verificación",
+        ),
+    },
+)
+def decidir_verificacion(
+    datos: DecisionVerificacionCreate,
+    id: int = Path(..., gt=0, le=ID_MAXIMO, description="Identificador del vendedor"),
+    decidido_por: str = Depends(_identificar_administrador),
+):
+    try:
+        resultado = verificacion_service.decidir(
+            id, datos.decision, datos.motivo, decidido_por
+        )
+        mensaje = (
+            "Vendedor aprobado exitosamente"
+            if datos.decision == DecisionVerificacion.APROBAR
+            else "Vendedor rechazado"
+        )
+        return exito(mensaje, resultado)
+    except ErrorDominio as error:
+        raise _a_http(error) from error
+
+
+@router.get(
+    "/{id}/estado",
+    response_model=Respuesta[EstadoVendedorI07],
+    summary="API-I07 · Consultar estado del vendedor",
+    description=(
+        "Consulta el estado vigente del vendedor para consumo interno de otros "
+        "módulos. Un vendedor aprobado y activo se informa como `ACTIVO`."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": exito(
+                        "Consulta de estado exitosa",
+                        {"id": 310, "estado_vendedor": "ACTIVO"},
+                    )
+                }
+            }
+        },
+        404: ejemplo_error("Vendedor inexistente", "El vendedor no existe"),
+        503: ejemplo_error(
+            "Falla al consultar el estado",
+            "No fue posible consultar el estado del vendedor",
+        ),
+    },
+)
+def consultar_estado_vendedor(
+    id: int = Path(..., gt=0, le=ID_MAXIMO, description="Identificador del vendedor"),
+):
+    try:
+        return exito("Consulta de estado exitosa", verificacion_service.consultar_estado(id))
     except ErrorDominio as error:
         raise _a_http(error) from error

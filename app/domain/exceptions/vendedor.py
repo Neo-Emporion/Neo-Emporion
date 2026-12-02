@@ -9,6 +9,34 @@ class VendedorNoEncontrado(ErrorDominio):
         super().__init__("La solicitud de vendedor no existe")
 
 
+class VendedorNoExiste(ErrorDominio):
+    def __init__(self):
+        super().__init__("El vendedor no existe")
+
+
+class SolicitudVendedorNoEnVerificacion(ErrorDominio):
+    def __init__(self):
+        super().__init__("La solicitud no se encuentra en verificación")
+
+
+class DocumentacionVendedorNoValidada(ErrorDominio):
+    def __init__(self):
+        super().__init__("La documentación del vendedor aún no ha sido validada")
+
+
+class RegistroMercantilNoVigente(ErrorDominio):
+    def __init__(self):
+        super().__init__(
+            "No es posible aprobar al vendedor porque su registro mercantil "
+            "no está vigente"
+        )
+
+
+class MotivoRechazoObligatorio(ErrorDominio):
+    def __init__(self):
+        super().__init__("El motivo es obligatorio al rechazar")
+
+
 class VendedorNoPropietario(ErrorDominio):
     def __init__(self):
         super().__init__("No tiene permisos para realizar esta operación")
@@ -58,3 +86,14 @@ class VendedorNoAprobado(ErrorDominio):
 class ErrorAccesoDatosVendedor(ErrorDominio):
     def __init__(self):
         super().__init__("No fue posible procesar la solicitud de registro")
+
+
+class ErrorAccesoDatosVerificacion(ErrorDominio):
+    def __init__(self):
+        super().__init__("No fue posible registrar la decisión de verificación")
+
+
+class ErrorConsultaEstadoVendedor(ErrorDominio):
+    def __init__(self):
+        # TODO(pendiente): API-I07 no define el mensaje de falla de consulta.
+        super().__init__("No fue posible consultar el estado del vendedor")

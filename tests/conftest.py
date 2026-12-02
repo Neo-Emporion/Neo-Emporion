@@ -338,12 +338,13 @@ def datos_vendedor_validos(tipos_vendedor, formatos_vendedor, ubicaciones_vended
 
 
 # ── HU-09 Documentación legal y validación contra el RUES ────
-from datetime import date  # noqa: E402
+from datetime import date, datetime, timezone  # noqa: E402
 
 from app.api.routers import documento_router  # noqa: E402
 from app.repositories.documento_repository import DocumentoRepository  # noqa: E402
 from app.services.consulta_rues import ConsultaRuesSimulada  # noqa: E402
 from app.services.documento_service import DocumentoService  # noqa: E402
+from app.services.verificacion_service import VerificacionService  # noqa: E402
 
 # Fecha fija para que la vigencia del RUES simulado no dependa del día de la prueba.
 HOY_PRUEBAS = date(2026, 12, 1)
@@ -366,3 +367,22 @@ def client_documentos(client_vendedores, servicio_documento, monkeypatch):
     """Cliente con HU-08 (registrar/cancelar vendedor) y HU-09 sobre la misma base."""
     monkeypatch.setattr(documento_router, "service", servicio_documento)
     return client_vendedores
+
+
+# ── HU-10 Decisión de verificación del vendedor ───────────────
+@pytest.fixture
+def servicio_verificacion(repo_vendedores, repo_documentos):
+    return VerificacionService(
+        repo_vendedores,
+        repo_documentos,
+        hoy=lambda: HOY_PRUEBAS,
+        ahora=lambda: datetime(2026, 12, 1, 15, 10, tzinfo=timezone.utc),
+    )
+
+
+@pytest.fixture
+def client_verificacion(servicio_verificacion, monkeypatch):
+    monkeypatch.setattr(
+        vendedor_router, "verificacion_service", servicio_verificacion
+    )
+    return TestClient(app)

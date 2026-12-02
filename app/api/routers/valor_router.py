@@ -36,7 +36,7 @@ from app.services.valor_service import ValorService
 # main.py lo registra bajo /api/v1.
 router = APIRouter(
     prefix="/parametrizacion/valores",
-    tags=["MOD-01 Parametrización · Catálogos transaccionales (HU-03)"],
+    tags=["MOD-01 Parametrización · Catálogos transaccionales (HU-03, HU-06)"],
 )
 
 # Instanciar el servicio con inyección del repositorio y de la consulta de uso (RN-46)

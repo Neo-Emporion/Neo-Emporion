@@ -386,3 +386,54 @@ def client_verificacion(servicio_verificacion, monkeypatch):
         vendedor_router, "verificacion_service", servicio_verificacion
     )
     return TestClient(app)
+
+
+# ── HU-11 Categorías del catálogo ─────────────────────────────
+from app.api.routers import categoria_router  # noqa: E402
+from app.domain.interfaces.consulta_productos_categoria import (  # noqa: E402
+    IConsultaProductosCategoria,
+)
+from app.repositories.categoria_repository import CategoriaRepository  # noqa: E402
+from app.services.categoria_service import CategoriaService  # noqa: E402
+
+URL_CATEGORIAS = "/api/v1/catalogo/categorias"
+
+
+class ProductosCategoriaSimulados(IConsultaProductosCategoria):
+    """Reemplaza la consulta provisional de productos (HU-13 aún no existe) para
+    poder simular el Caso 8."""
+
+    def __init__(self):
+        self.categorias_con_productos: set[int] = set()
+
+    def tiene_productos(self, categoria_id: int) -> bool:
+        return categoria_id in self.categorias_con_productos
+
+
+@pytest.fixture
+def repo_categorias():
+    """Repositorio de categorías sobre una base SQLite en memoria nueva."""
+    motor = crear_engine("sqlite:///:memory:")
+    crear_tablas(motor)
+    yield CategoriaRepository(sessionmaker(bind=motor, expire_on_commit=False))
+    motor.dispose()
+
+
+@pytest.fixture
+def productos_categoria():
+    return ProductosCategoriaSimulados()
+
+
+@pytest.fixture
+def client_categorias(repo_categorias, productos_categoria, monkeypatch):
+    monkeypatch.setattr(categoria_router, "service",
+                        CategoriaService(repo_categorias, productos_categoria))
+    return TestClient(app)
+
+
+def crear_categoria(client, nombre, padre_id=None):
+    """Registra una categoría como administrador y devuelve la respuesta."""
+    cuerpo = {"nombre": nombre}
+    if padre_id is not None:
+        cuerpo["padre_id"] = padre_id
+    return client.post(URL_CATEGORIAS, json=cuerpo, headers=ADMIN)

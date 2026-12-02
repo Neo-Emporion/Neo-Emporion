@@ -215,6 +215,15 @@ from app.core import autenticacion  # noqa: E402
 from app.repositories.comprador_repository import CompradorRepository  # noqa: E402
 from app.services.comprador_service import CompradorService  # noqa: E402
 from app.services.consulta_tipos_documento import ConsultaTiposDocumento  # noqa: E402
+from app.domain.models.formato_validacion import FormatoValidacion  # noqa: E402
+from app.domain.models.dato_geografico import (  # noqa: E402
+    EstadoUbicacion,
+    TipoUbicacion,
+)
+from app.repositories.vendedor_repository import VendedorRepository  # noqa: E402
+from app.services.consulta_ubicaciones import ConsultaUbicaciones  # noqa: E402
+from app.services.vendedor_service import VendedorService  # noqa: E402
+from app.api.routers import vendedor_router  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -255,3 +264,74 @@ def client_comprador(repo_compradores, tipos_comprador, formatos_comprador, monk
     consulta = ConsultaTiposDocumento(tipos_comprador, formatos_comprador)
     monkeypatch.setattr(comprador_router, "service", CompradorService(repo_compradores, consulta))
     return TestClient(app)
+
+
+# ── HU-08 Onboarding del vendedor ────────────────────────────
+@pytest.fixture
+def sesiones_vendedor():
+    """Una base en memoria compartida por Parametrización y Vendedores."""
+    motor = crear_engine("sqlite:///:memory:")
+    crear_tablas(motor)
+    yield sessionmaker(bind=motor, expire_on_commit=False)
+    motor.dispose()
+
+
+@pytest.fixture
+def tipos_vendedor(sesiones_vendedor):
+    return TipoDocumentoRepository(sesiones_vendedor)
+
+
+@pytest.fixture
+def formatos_vendedor(sesiones_vendedor):
+    return FormatoRepository(sesiones_vendedor)
+
+
+@pytest.fixture
+def ubicaciones_vendedor(sesiones_vendedor):
+    return UbicacionRepository(sesiones_vendedor)
+
+
+@pytest.fixture
+def repo_vendedores(sesiones_vendedor):
+    return VendedorRepository(sesiones_vendedor)
+
+
+@pytest.fixture
+def servicio_vendedor(
+    repo_vendedores,
+    tipos_vendedor,
+    formatos_vendedor,
+    ubicaciones_vendedor,
+):
+    tipos = ConsultaTiposDocumento(tipos_vendedor, formatos_vendedor)
+    ubicaciones = ConsultaUbicaciones(ubicaciones_vendedor)
+    return VendedorService(repo_vendedores, tipos, ubicaciones)
+
+
+@pytest.fixture
+def client_vendedores(servicio_vendedor, monkeypatch):
+    monkeypatch.setattr(vendedor_router, "service", servicio_vendedor)
+    return TestClient(app)
+
+
+@pytest.fixture
+def datos_vendedor_validos(tipos_vendedor, formatos_vendedor, ubicaciones_vendedor):
+    tipo = tipos_vendedor.crear("NIT", "Número de Identificación Tributaria", None)
+    formato = FormatoValidacion.crear(
+        tipo_documento_id=tipo.id,
+        patron=r"^[0-9]{9}-[0-9]$",
+        longitud_min=11,
+        longitud_max=11,
+        ejemplo="900123456-7",
+    )
+    formatos_vendedor.guardar(formato)
+    ciudad = ubicaciones_vendedor.crear(
+        tipo=TipoUbicacion.CIUDAD,
+        nombre="Bucaramanga",
+        codigo="68001",
+        padre_id=None,
+    )
+    ciudad.publicada = True
+    ciudad.estado = EstadoUbicacion.ACTIVO
+    ubicaciones_vendedor.guardar(ciudad)
+    return {"tipo_documento_id": tipo.id, "ciudad_id": ciudad.id}

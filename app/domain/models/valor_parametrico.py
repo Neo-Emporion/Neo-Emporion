@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.exceptions.valor import CategoriaInvalida, ValorEnUso
+from app.domain.exceptions.valor import CategoriaInvalida, ValorEnUso, ValorInactivo
 
 
 # ── Valores permitidos ────────────────────────────────────────
@@ -99,11 +99,22 @@ class ValorDesactivado(BaseModel):
     estado: EstadoValor
 
 
+class ValorPublicado(BaseModel):
+    id: int
+    categoria: CategoriaValor
+    codigo: str
+    estado: EstadoValor
+    publicado: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ── Modelo interno del dominio (la "entidad real") ────────────
 class ValorParametrico:
     def __init__(self, id: int, categoria: CategoriaValor, codigo: str, nombre: str,
                  descripcion: Optional[str] = None,
-                 estado: EstadoValor = EstadoValor.ACTIVO):
+                 estado: EstadoValor = EstadoValor.ACTIVO,
+                 publicado: bool = False):
         self.id = id
         self.categoria = categoria
         self.codigo = codigo
@@ -111,6 +122,7 @@ class ValorParametrico:
         # Se registra sin descripción; se puede editar con el PUT (API-G10)
         self.descripcion = descripcion
         self.estado = estado
+        self.publicado = publicado
 
     # REGLA: la categoría debe ser una de las cuatro de la HU.
     # Se ignoran los espacios al inicio y al final (igual en el POST y en el GET).
@@ -142,6 +154,13 @@ class ValorParametrico:
             raise ValorEnUso()
         self.estado = EstadoValor.INACTIVO
 
+    # REGLA RN-49: solo un valor activo puede publicar datos oficiales.
+    # Publicar dos veces no modifica el registro.
+    def publicar(self) -> None:
+        if not self.esta_activo:
+            raise ValorInactivo()
+        self.publicado = True
+
     def to_response(self) -> dict:
         # `descripcion` no se expone: los ejemplos de la HU no la incluyen
         return {
@@ -150,4 +169,13 @@ class ValorParametrico:
             "codigo": self.codigo,
             "nombre": self.nombre,
             "estado": self.estado,
+        }
+
+    def to_publicacion_response(self) -> dict:
+        return {
+            "id": self.id,
+            "categoria": self.categoria,
+            "codigo": self.codigo,
+            "estado": self.estado,
+            "publicado": self.publicado,
         }

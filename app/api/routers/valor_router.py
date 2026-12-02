@@ -13,8 +13,10 @@ from app.domain.exceptions.base import ErrorDominio
 from app.domain.exceptions.valor import (
     CategoriaInvalida,
     ErrorAccesoDatos,
+    ErrorPublicacionValor,
     ValorDuplicado,
     ValorEnUso,
+    ValorInactivo,
     ValorNoEncontrado,
 )
 from app.domain.models.valor_parametrico import (
@@ -22,6 +24,7 @@ from app.domain.models.valor_parametrico import (
     FiltroEstadoValor,
     ValorCreate,
     ValorDesactivado,
+    ValorPublicado,
     ValorResponse,
     ValorUpdate,
 )
@@ -50,7 +53,9 @@ CODIGOS_HTTP: dict[type[ErrorDominio], int] = {
     ValorNoEncontrado: status.HTTP_404_NOT_FOUND,
     ValorDuplicado: status.HTTP_409_CONFLICT,
     ValorEnUso: status.HTTP_409_CONFLICT,
+    ValorInactivo: status.HTTP_409_CONFLICT,
     ErrorAccesoDatos: status.HTTP_503_SERVICE_UNAVAILABLE,
+    ErrorPublicacionValor: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 
@@ -188,5 +193,42 @@ def desactivar_valor(id: int = Path(..., le=ID_MAXIMO, description="Identificado
     try:
         # TODO(pendiente): la HU no define el mensaje de desactivación exitosa.
         return exito("Valor paramétrico desactivado exitosamente", service.desactivar(id))
+    except ErrorDominio as e:
+        raise _a_http(e) from e
+
+
+# ── PATCH /api/v1/parametrizacion/valores/{id}/publicar (API-G13) ──
+@router.patch(
+    "/{id}/publicar",
+    response_model=Respuesta[ValorPublicado],
+    summary="API-G13 · Publicar valor paramétrico",
+    description=(
+        "FUN-15. Marca un valor como publicado para consumo por otros módulos. "
+        "Solo Administrador.\n\n"
+        "RN-49: el valor debe existir y estar `ACTIVO`. Publicar un valor ya publicado "
+        "es idempotente."
+    ),
+    responses={
+        200: {"content": {"application/json": {"example": exito(
+            "Valor paramétrico publicado exitosamente",
+            {"id": 31, "categoria": "METODO_PAGO", "codigo": "PSE",
+             "estado": "ACTIVO", "publicado": True})}}},
+        401: E401,
+        403: E403,
+        404: E404,
+        409: ejemplo_error(
+            "RN-49: el valor está inactivo",
+            "No es posible publicar un valor paramétrico inactivo"),
+        503: ejemplo_error(
+            "Falla de base de datos",
+            "No fue posible publicar el valor paramétrico"),
+    },
+)
+def publicar_valor(
+    id: int = Path(..., le=ID_MAXIMO, description="Identificador del valor"),
+    _rol: str = Depends(requiere_administrador),
+):
+    try:
+        return exito("Valor paramétrico publicado exitosamente", service.publicar(id))
     except ErrorDominio as e:
         raise _a_http(e) from e

@@ -4,7 +4,12 @@
 # los datos para validar la categoría y RN-46. No importa nada de FastAPI aquí.
 # ─────────────────────────────────────────────────────────────
 
-from app.domain.exceptions.valor import ValorDuplicado, ValorNoEncontrado
+from app.domain.exceptions.valor import (
+    ErrorAccesoDatos,
+    ErrorPublicacionValor,
+    ValorDuplicado,
+    ValorNoEncontrado,
+)
 from app.domain.interfaces.consulta_uso_valores import IConsultaUsoValores
 from app.domain.models.valor_parametrico import (
     EstadoValor,
@@ -12,6 +17,7 @@ from app.domain.models.valor_parametrico import (
     ValorCreate,
     ValorDesactivado,
     ValorParametrico,
+    ValorPublicado,
     ValorResponse,
     ValorUpdate,
 )
@@ -57,6 +63,21 @@ class ValorService:
         v.desactivar(esta_en_uso=v.esta_activo and self.uso.esta_en_uso(v.id))
         v = self.repo.guardar(v)
         return ValorDesactivado(id=v.id, estado=v.estado)
+
+    # ── FUN-15 Publicar valor paramétrico (API-G13) ───────────
+    def publicar(self, id: int) -> ValorPublicado:
+        try:
+            v = self._obtener(id)
+            v.publicar()
+            v = self.repo.publicar(v)
+            return ValorPublicado(**v.to_publicacion_response())
+        except ErrorAccesoDatos as e:
+            raise ErrorPublicacionValor() from e
+
+    def listar_publicados(self, categoria: str) -> list[ValorResponse]:
+        cat = ValorParametrico.validar_categoria(categoria)
+        return [ValorResponse(**v.to_response())
+                for v in self.repo.listar_publicados(cat)]
 
     # ── Apoyo interno ─────────────────────────────────────────
     def _obtener(self, id: int) -> ValorParametrico:

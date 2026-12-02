@@ -5,6 +5,7 @@ pydantic>=2.7.1,<3
 python-dotenv>=1.0.1,<2
 alembic>=1.13.1,<2
 PyJWT>=2.8,<3  # token de acceso JWT (HU-07)
+python-multipart>=0.0.9,<1  # carga de archivos multipart/form-data (HU-09)
 
 # Pruebas
 pytest>=8.0

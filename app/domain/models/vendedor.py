@@ -7,6 +7,10 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.exceptions.documento import (
+    CargaDocumentosNoPermitida,
+    ValidacionNoPermitida,
+)
 from app.domain.exceptions.vendedor import (
     CancelacionVendedorAprobado,
     CiudadVendedorNoValida,
@@ -163,6 +167,21 @@ class Vendedor:
         # TODO(pendiente): HU-08 no define la cancelación repetida ni otros estados
         # terminales; se mantiene la cancelación idempotente mientras no esté aprobado.
         self.estado_onboarding = EstadoOnboarding.CANCELADO
+
+    # ── HU-09 Verificación legal ──────────────────────────────
+    def cargar_documentacion(self) -> None:
+        """La carga solo se permite en REGISTRADO o DOCUMENTACION_PENDIENTE (HU-09)."""
+        if self.estado_onboarding not in (
+            EstadoOnboarding.REGISTRADO,
+            EstadoOnboarding.DOCUMENTACION_PENDIENTE,
+        ):
+            raise CargaDocumentosNoPermitida()
+        self.estado_onboarding = EstadoOnboarding.EN_VERIFICACION
+
+    def validar_puede_validarse(self) -> None:
+        """Solo se valida contra el RUES una solicitud con documentos (EN_VERIFICACION)."""
+        if self.estado_onboarding != EstadoOnboarding.EN_VERIFICACION:
+            raise ValidacionNoPermitida()
 
     def etapa_siguiente(self) -> str:
         # La HU solo fija el texto para DOCUMENTACION_PENDIENTE.

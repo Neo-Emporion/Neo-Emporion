@@ -335,3 +335,34 @@ def datos_vendedor_validos(tipos_vendedor, formatos_vendedor, ubicaciones_vended
     ciudad.estado = EstadoUbicacion.ACTIVO
     ubicaciones_vendedor.guardar(ciudad)
     return {"tipo_documento_id": tipo.id, "ciudad_id": ciudad.id}
+
+
+# ── HU-09 Documentación legal y validación contra el RUES ────
+from datetime import date  # noqa: E402
+
+from app.api.routers import documento_router  # noqa: E402
+from app.repositories.documento_repository import DocumentoRepository  # noqa: E402
+from app.services.consulta_rues import ConsultaRuesSimulada  # noqa: E402
+from app.services.documento_service import DocumentoService  # noqa: E402
+
+# Fecha fija para que la vigencia del RUES simulado no dependa del día de la prueba.
+HOY_PRUEBAS = date(2026, 12, 1)
+
+
+@pytest.fixture
+def repo_documentos(sesiones_vendedor):
+    return DocumentoRepository(sesiones_vendedor)
+
+
+@pytest.fixture
+def servicio_documento(repo_documentos, repo_vendedores):
+    return DocumentoService(
+        repo_documentos, repo_vendedores, ConsultaRuesSimulada(), hoy=lambda: HOY_PRUEBAS
+    )
+
+
+@pytest.fixture
+def client_documentos(client_vendedores, servicio_documento, monkeypatch):
+    """Cliente con HU-08 (registrar/cancelar vendedor) y HU-09 sobre la misma base."""
+    monkeypatch.setattr(documento_router, "service", servicio_documento)
+    return client_vendedores

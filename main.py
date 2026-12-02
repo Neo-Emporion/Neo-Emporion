@@ -16,6 +16,7 @@ from app.api.routers.valor_router import router as valor_router
 from app.api.routers.formato_router import router as formato_router
 from app.api.routers.comprador_router import router as comprador_router
 from app.api.routers.vendedor_router import router as vendedor_router
+from app.api.routers.documento_router import router as documento_router
 from app.core.config import APP_ENV, APP_NAME
 from app.core.database import crear_tablas
 
@@ -49,6 +50,8 @@ app.include_router(formato_router, prefix="/api/v1")
 app.include_router(comprador_router, prefix="/api/v1")
 # MOD-04 Vendedores y Verificación — HU-08 Onboarding del vendedor
 app.include_router(vendedor_router, prefix="/api/v1")
+# MOD-04 Vendedores y Verificación — HU-09 Documentación legal y validación RUES
+app.include_router(documento_router, prefix="/api/v1")
 
 
 def generar_openapi():

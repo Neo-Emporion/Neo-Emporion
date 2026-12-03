@@ -138,6 +138,18 @@ class VendedorRepository:
             return _a_entidad(fila) if fila else None
 
     @_manejar_errores_bd
+    def listar_por_propietario(self, propietario_sub: str) -> list[Vendedor]:
+        """Solicitudes de vendedor registradas por un usuario, de la más antigua a
+        la más reciente (HU-13: saber qué vendedor es el usuario autenticado)."""
+        with self._sesiones() as session:
+            filas = session.scalars(
+                select(VendedorTabla)
+                .where(VendedorTabla.propietario_sub == propietario_sub)
+                .order_by(VendedorTabla.id)
+            ).all()
+            return [_a_entidad(fila) for fila in filas]
+
+    @_manejar_errores_bd
     def existe_con_tipo_documento(self, tipo_documento_id: int) -> bool:
         with self._sesiones() as session:
             fila = session.scalars(

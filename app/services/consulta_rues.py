@@ -3,6 +3,8 @@
 #
 # Responde según el NIT, para poder probar cada caso de la HU-09 en Swagger:
 #   900123456-7 -> VIGENTE,    "Distribuidora Andina S.A.S.",       vigente hasta 2027-03-31
+#   901234567-8 -> VIGENTE,    "Textiles del Oriente S.A.S.",        vigente hasta 2027-06-30
+#                  (agregado en HU-13: un segundo vendedor activo para el Caso 9)
 #   800987654-3 -> NO_VIGENTE, "Comercializadora del Oriente S.A.S.", venció el 2026-03-31
 #   999999999-9 -> el RUES no responde (RuesNoDisponible)
 #   cualquier otro NIT -> no tiene registro mercantil (None)
@@ -28,6 +30,11 @@ REGISTROS_SIMULADOS: dict[str, RespuestaRues] = {
         estado_registro=EstadoRegistroRues.VIGENTE,
         razon_social="Distribuidora Andina S.A.S.",
         fecha_vigencia=date(2027, 3, 31),
+    ),
+    "901234567-8": RespuestaRues(
+        estado_registro=EstadoRegistroRues.VIGENTE,
+        razon_social="Textiles del Oriente S.A.S.",
+        fecha_vigencia=date(2027, 6, 30),
     ),
     "800987654-3": RespuestaRues(
         estado_registro=EstadoRegistroRues.NO_VIGENTE,

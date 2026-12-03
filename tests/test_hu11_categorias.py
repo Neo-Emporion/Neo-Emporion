@@ -236,7 +236,8 @@ def test_caso7_categoria_no_puede_ser_su_propio_padre(client_categorias, ropa):
 
 # ❌ Caso 8: Eliminar una categoría con productos (RN-04)
 def test_caso8_eliminar_con_productos(client_categorias, productos_categoria, ropa, camisetas):
-    # Hasta HU-13 no hay productos: el simulador marca la categoría con productos.
+    # El simulador marca la categoría con productos sin tener que crearlos; la conexión
+    # real con los productos de HU-13 se prueba en test_hu13_productos.py.
     productos_categoria.categorias_con_productos.add(camisetas)
 
     r = client_categorias.delete(f"{URL}/{camisetas}", headers=ADMIN)

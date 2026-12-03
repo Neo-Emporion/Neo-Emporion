@@ -400,8 +400,8 @@ URL_CATEGORIAS = "/api/v1/catalogo/categorias"
 
 
 class ProductosCategoriaSimulados(IConsultaProductosCategoria):
-    """Reemplaza la consulta provisional de productos (HU-13 aún no existe) para
-    poder simular el Caso 8."""
+    """Reemplaza la consulta de productos para simular el Caso 8 sin crear productos
+    (la conexión real con HU-13 se prueba en test_hu13_productos.py)."""
 
     def __init__(self):
         self.categorias_con_productos: set[int] = set()
@@ -437,3 +437,77 @@ def crear_categoria(client, nombre, padre_id=None):
     if padre_id is not None:
         cuerpo["padre_id"] = padre_id
     return client.post(URL_CATEGORIAS, json=cuerpo, headers=ADMIN)
+
+
+# ── HU-13 Productos del catálogo ──────────────────────────────
+from app.api.routers import producto_router  # noqa: E402
+from app.core.autenticacion import ROL_COMPRADOR, crear_token  # noqa: E402
+from app.domain.models.vendedor import EstadoOnboarding, Vendedor  # noqa: E402
+from app.repositories.producto_repository import ProductoRepository  # noqa: E402
+from app.services.consulta_estado_vendedor import ConsultaEstadoVendedor  # noqa: E402
+from app.services.consulta_productos_categoria import (  # noqa: E402
+    ConsultaProductosCategoria,
+)
+from app.services.producto_service import ProductoService  # noqa: E402
+
+URL_PRODUCTOS = "/api/v1/catalogo/productos"
+
+
+@pytest.fixture
+def sesiones_producto():
+    """Una base en memoria compartida por categorías, vendedores y productos."""
+    motor = crear_engine("sqlite:///:memory:")
+    crear_tablas(motor)
+    yield sessionmaker(bind=motor, expire_on_commit=False)
+    motor.dispose()
+
+
+@pytest.fixture
+def repo_productos(sesiones_producto):
+    return ProductoRepository(sesiones_producto)
+
+
+@pytest.fixture
+def categorias_producto(sesiones_producto):
+    return CategoriaRepository(sesiones_producto)
+
+
+@pytest.fixture
+def vendedores_producto(sesiones_producto):
+    return VendedorRepository(sesiones_producto)
+
+
+@pytest.fixture
+def estado_vendedor_real(vendedores_producto, sesiones_producto):
+    """API-I07 real (HU-10) sobre la base de la prueba."""
+    verificacion = VerificacionService(vendedores_producto,
+                                       DocumentoRepository(sesiones_producto))
+    return ConsultaEstadoVendedor(vendedores_producto, verificacion)
+
+
+@pytest.fixture
+def client_productos(repo_productos, categorias_producto, estado_vendedor_real,
+                     monkeypatch):
+    """Cliente con HU-13 y HU-11 (categorías con RN-04 real) sobre la misma base."""
+    monkeypatch.setattr(producto_router, "service", ProductoService(
+        repo_productos, categorias_producto, estado_vendedor_real))
+    monkeypatch.setattr(categoria_router, "service", CategoriaService(
+        categorias_producto, ConsultaProductosCategoria(repo_productos)))
+    return TestClient(app)
+
+
+def crear_vendedor_producto(repo, propietario_sub, numero="900123456-7",
+                            estado=EstadoOnboarding.APROBADO):
+    """Guarda un vendedor en el estado indicado (APROBADO queda ACTIVO, como en HU-10)."""
+    return repo.crear(Vendedor(
+        id=None, propietario_sub=propietario_sub, tipo_documento_id=1,
+        numero_documento=numero, razon_social="Distribuidora Andina S.A.S.",
+        correo="contacto@andina.com", telefono="6071234567", ciudad_id=1203,
+        direccion="Calle 45 # 12-34", estado_onboarding=estado,
+        activo=estado == EstadoOnboarding.APROBADO))
+
+
+def token_usuario(sujeto):
+    """Encabezado con el JWT (HU-07) del usuario `sujeto`."""
+    token, _ = crear_token(sujeto, ROL_COMPRADOR)
+    return {"Authorization": f"Bearer {token}"}

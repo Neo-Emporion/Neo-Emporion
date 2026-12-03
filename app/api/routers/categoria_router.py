@@ -177,16 +177,14 @@ def consultar_categorias():
 
 
 # ── DELETE /api/v1/catalogo/categorias/{id} (API-G23) ─────────
-# TODO(pendiente): al conectar HU-13, quitar de la descripción la nota de RN-04 provisional.
 @router.delete(
     "/{id}",
     response_model=Respuesta[CategoriaEliminada],
     summary="API-G23 · Eliminar categoría",
     description=(
         "FUN-39. Elimina la categoría (la borra de la base). Solo Administrador.\n\n"
-        "No se permite si tiene productos asociados (RN-04) ni si tiene subcategorías.\n\n"
-        "Nota: los productos llegan con HU-13; mientras tanto RN-04 usa una consulta "
-        "provisional que responde \"sin productos\"."
+        "No se permite si tiene productos asociados (RN-04), activos o inactivos "
+        "(HU-13), ni si tiene subcategorías."
     ),
     responses={
         200: {"content": {"application/json": {"example": exito(
